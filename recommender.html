@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DecodeLabs — AI Tech Stack Recommender</title>
+<style>
+/* ── Palette: warm parchment + deep ink + terracotta accent ── */
+:root{
+  --bg:      #F5F0E8;
+  --grid:    #DDD5C4;
+  --ink:     #1A1A2E;
+  --blue:    #1A3A6C;
+  --terra:   #C44B2B;
+  --gold:    #D4820A;
+  --green:   #2A6B4A;
+  --surface: #FDFAF4;
+  --border:  #C8BAA0;
+  --muted:   #7A6E5F;
+  --shadow:  0 4px 20px rgba(26,26,46,.10);
+  --mono:    'Fira Code','Courier New',monospace;
+}
+*{ box-sizing:border-box; margin:0; padding:0; }
+html{ scroll-behavior:smooth; }
+body{
+  background: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: var(--ink);
+  font-family: 'Inter',system-ui,sans-serif;
+  min-height:100vh;
+}
+
+.wrap{ max-width:860px; margin:0 auto; padding:32px 20px 60px; }
+
+/* ── Header ── */
+.hdr{ text-align:center; margin-bottom:32px; }
+.eyebrow{ font-family:var(--mono); font-size:10px; letter-spacing:.14em; color:var(--muted); text-transform:uppercase; }
+h1{ font-size:32px; font-weight:900; color:var(--ink); letter-spacing:-.03em; margin:8px 0 4px; }
+h1 em{ font-style:normal; color:var(--terra); }
+.tagline{ font-size:14px; color:var(--muted); }
+
+/* ── Card ── */
+.card{
+  background:var(--surface); border:1.5px solid var(--border);
+  border-radius:14px; padding:22px 24px;
+  box-shadow:var(--shadow); margin-bottom:16px;
+}
+.card-head{
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--blue); margin-bottom:14px;
+  display:flex; align-items:center; gap:8px;
+}
+.card-head::before{ content:''; display:block; width:4px; height:16px; background:var(--terra); border-radius:2px; }
+
+/* ── Pipeline strip ── */
+.pipe{ display:flex; align-items:center; gap:0; flex-wrap:wrap; margin-bottom:20px; }
+.pstage{
+  display:flex; flex-direction:column; align-items:center;
+  font-family:var(--mono); font-size:9.5px; letter-spacing:.07em;
+  text-transform:uppercase; color:var(--muted); min-width:80px; padding:6px 4px;
+  border-radius:8px; transition:all .3s ease;
+}
+.pstage.active{ background:#EAF0FF; color:var(--blue); }
+.pstage.done{ background:#EAF5EE; color:var(--green); }
+.pstage .ico{ font-size:20px; margin-bottom:3px; }
+.parrow{ font-size:20px; color:var(--terra); padding:0 4px; margin-bottom:14px; }
+
+/* ── Skill input area ── */
+.skill-tags{
+  display:flex; flex-wrap:wrap; gap:8px; min-height:44px;
+  padding:8px; background:var(--bg); border:1.5px solid var(--border);
+  border-radius:8px; cursor:text; margin-bottom:12px;
+}
+.skill-tag{
+  display:inline-flex; align-items:center; gap:5px;
+  background:var(--blue); color:#fff;
+  font-family:var(--mono); font-size:11px;
+  padding:4px 10px; border-radius:20px;
+  animation: tagIn .2s ease;
+}
+@keyframes tagIn{ from{opacity:0;transform:scale(.8)} to{opacity:1;transform:scale(1)} }
+.skill-tag .rm{ cursor:pointer; opacity:.7; font-size:13px; line-height:1; }
+.skill-tag .rm:hover{ opacity:1; }
+
+.inp-row{ display:flex; gap:8px; }
+.inp-row input{
+  flex:1; background:var(--surface); border:1.5px solid var(--border);
+  border-radius:8px; padding:10px 14px;
+  color:var(--ink); font-family:var(--mono); font-size:13px; outline:none;
+  transition:border-color .2s;
+}
+.inp-row input:focus{ border-color:var(--blue); }
+.inp-row button{
+  background:var(--blue); color:#fff; border:none;
+  padding:0 18px; border-radius:8px; font-size:13px; font-weight:700;
+  cursor:pointer; transition:filter .15s;
+}
+.inp-row button:hover{ filter:brightness(1.1); }
+
+.suggestion-row{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.sug-chip{
+  font-family:var(--mono); font-size:10px; padding:4px 10px;
+  border:1.5px solid var(--border); border-radius:20px;
+  cursor:pointer; color:var(--muted); background:var(--bg);
+  transition:all .15s ease;
+}
+.sug-chip:hover{ border-color:var(--blue); color:var(--blue); background:#EAF0FF; }
+.sug-chip.used{ opacity:.35; pointer-events:none; }
+
+.skill-count{ font-family:var(--mono); font-size:10.5px; color:var(--muted); margin-top:6px; }
+.skill-count .ok{ color:var(--green); font-weight:700; }
+.skill-count .warn{ color:var(--terra); font-weight:700; }
+
+.btn-main{
+  width:100%; padding:14px; border:none; border-radius:10px;
+  background:linear-gradient(135deg, var(--blue), #2A5C9C);
+  color:#fff; font-size:15px; font-weight:800; cursor:pointer;
+  transition:all .2s ease; margin-top:14px; letter-spacing:.02em;
+}
+.btn-main:hover{ filter:brightness(1.07); transform:translateY(-1px); }
+.btn-main:disabled{ opacity:.5; cursor:default; transform:none; }
+
+/* ── Results area ── */
+#results{ display:none; }
+
+/* ── Score breakdown ── */
+.score-bar-row{ display:flex; align-items:center; gap:8px; margin-bottom:5px; }
+.sbl{ font-family:var(--mono); font-size:10px; color:var(--muted); width:130px; text-align:right; white-space:nowrap; }
+.sb-track{ flex:1; height:8px; background:var(--bg); border-radius:4px; border:1px solid var(--border); overflow:hidden; }
+.sb-fill{ height:100%; border-radius:4px; background:var(--blue); transition:width .7s ease; }
+.sb-pct{ font-family:var(--mono); font-size:10px; color:var(--ink); width:36px; }
+
+/* ── Recommendation cards ── */
+.rec-grid{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+@media(max-width:620px){ .rec-grid{ grid-template-columns:1fr; } }
+
+.rec-card{
+  background:var(--surface); border:2px solid var(--border);
+  border-radius:12px; padding:16px; position:relative;
+  animation: cardIn .4s ease; transition:transform .2s, box-shadow .2s;
+}
+.rec-card:hover{ transform:translateY(-3px); box-shadow:0 8px 28px rgba(26,26,46,.14); }
+@keyframes cardIn{ from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:none} }
+
+.rec-card.rank-1{ border-color:var(--terra); background:linear-gradient(135deg,#FDFAF4,#FFF5EE); }
+.rec-card.rank-2{ border-color:var(--gold); }
+.rec-card.rank-3{ border-color:var(--green); }
+
+.rank-badge{
+  position:absolute; top:-10px; left:16px;
+  font-family:var(--mono); font-size:10px; font-weight:700;
+  padding:3px 10px; border-radius:20px;
+}
+.rank-1 .rank-badge{ background:var(--terra); color:#fff; }
+.rank-2 .rank-badge{ background:var(--gold); color:#fff; }
+.rank-3 .rank-badge{ background:var(--green); color:#fff; }
+
+.rec-role{ font-size:15px; font-weight:800; color:var(--ink); margin-top:8px; margin-bottom:6px; }
+.rec-desc{ font-size:11.5px; color:var(--muted); margin-bottom:10px; line-height:1.45; }
+
+.rec-match{
+  display:flex; align-items:center; gap:8px; margin-bottom:10px;
+}
+.rec-match .pct{ font-family:var(--mono); font-size:20px; font-weight:900; color:var(--blue); }
+.rec-match .label{ font-size:10px; color:var(--muted); line-height:1.3; }
+
+.rec-bar-track{ height:6px; background:var(--bg); border-radius:3px; border:1px solid var(--border); overflow:hidden; margin-bottom:10px; }
+.rec-bar-fill{ height:100%; border-radius:3px; transition:width .8s ease; }
+.rank-1 .rec-bar-fill{ background:var(--terra); }
+.rank-2 .rec-bar-fill{ background:var(--gold); }
+.rank-3 .rec-bar-fill{ background:var(--green); }
+
+.rec-pills{ display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px; }
+.rec-pill{
+  font-family:var(--mono); font-size:9px; padding:2px 8px;
+  border-radius:12px; border:1px solid var(--border); color:var(--muted);
+}
+.rec-pill.match{ background:var(--blue); color:#fff; border-color:var(--blue); }
+
+.rec-meta{ font-family:var(--mono); font-size:9.5px; color:var(--muted); line-height:1.6; }
+.rec-meta strong{ color:var(--ink); }
+
+/* ── Reset ── */
+.btn-reset{
+  display:block; margin:20px auto 0; padding:10px 28px;
+  border:2px solid var(--border); border-radius:8px;
+  background:transparent; cursor:pointer; font-size:13px;
+  color:var(--muted); transition:all .2s;
+}
+.btn-reset:hover{ border-color:var(--terra); color:var(--terra); }
+
+/* ── Footer ── */
+.footer{ font-family:var(--mono); font-size:10px; color:var(--muted); text-align:center; margin-top:32px; letter-spacing:.07em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <div class="hdr">
+    <div class="eyebrow">DecodeLabs / Project 3 / Batch 2026</div>
+    <h1>The Digital <em>Matchmaker</em></h1>
+    <div class="tagline">AI Recommendation Logic · TF-IDF + Cosine Similarity · Content-Based Filtering</div>
+  </div>
+
+  <!-- PIPELINE INDICATOR -->
+  <div class="pipe" id="pipeStages">
+    <div class="pstage active" id="ps1"><div class="ico">📥</div>Ingestion</div>
+    <div class="parrow">→</div>
+    <div class="pstage" id="ps2"><div class="ico">⚙️</div>Scoring</div>
+    <div class="parrow">→</div>
+    <div class="pstage" id="ps3"><div class="ico">↕️</div>Sorting</div>
+    <div class="parrow">→</div>
+    <div class="pstage" id="ps4"><div class="ico">🔽</div>Filtering</div>
+  </div>
+
+  <!-- INPUT CARD -->
+  <div class="card" id="inputCard">
+    <div class="card-head">Step 1 — Ingestion: Build Your Skill Profile</div>
+
+    <div class="skill-tags" id="tagBox" onclick="document.getElementById('skillInp').focus()"></div>
+
+    <div class="inp-row">
+      <input id="skillInp" type="text" placeholder="Type a skill and press Enter or Add…" autocomplete="off"/>
+      <button onclick="addSkill()">Add</button>
+    </div>
+
+    <div class="suggestion-row" id="suggestions"></div>
+    <div class="skill-count" id="skillCount">Add at least <span class="warn">3 skills</span> to enable matching.</div>
+
+    <button class="btn-main" id="runBtn" disabled onclick="runPipeline()">
+      🔍 Find My Career Match
+    </button>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results">
+
+    <div class="card">
+      <div class="card-head">Step 2–3 — Scoring & Sorting: All Role Scores</div>
+      <div id="allScores"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">Step 4 — Filtering: Top 3 Career Matches</div>
+      <div class="rec-grid" id="recGrid"></div>
+    </div>
+
+    <button class="btn-reset" onclick="reset()">↩ Start Over</button>
+  </div>
+
+  <div class="footer">DECODELABS · PROJECT 3 · IPO MODEL · TF-IDF + COSINE SIMILARITY · CONTENT-BASED FILTERING</div>
+
+</div>
+
+<script>
+// ─── Knowledge Base ──────────────────────────────────────────
+const JOB_ROLES = {
+  'Data Scientist':       { tags:['python','sql','machine_learning','statistics','data_analysis','pandas','numpy','visualization','jupyter','scikit_learn'],        salary:'₹8–20 LPA',   desc:'Extracts insights from data using statistical models.', companies:'Google, Amazon, Flipkart' },
+  'ML Engineer':          { tags:['python','machine_learning','tensorflow','pytorch','mlops','docker','apis','algorithms','deep_learning','model_deployment'],       salary:'₹12–30 LPA',  desc:'Builds and deploys production-grade ML systems.',        companies:'OpenAI, Meta, Microsoft' },
+  'AI Engineer':          { tags:['python','machine_learning','nlp','computer_vision','tensorflow','algorithms','research','apis','transformers','deep_learning'],   salary:'₹15–35 LPA',  desc:'Designs intelligent systems using cutting-edge AI.',      companies:'Anthropic, DeepMind, NVIDIA' },
+  'Backend Developer':    { tags:['python','java','sql','apis','databases','rest','docker','microservices','nodejs','spring'],                                        salary:'₹6–18 LPA',   desc:'Builds server-side logic, APIs, and databases.',          companies:'Infosys, TCS, Razorpay' },
+  'DevOps Engineer':      { tags:['docker','kubernetes','aws','ci_cd','linux','automation','monitoring','git','terraform','ansible'],                                 salary:'₹8–22 LPA',   desc:'Bridges development and operations to accelerate delivery.', companies:'AWS, PhonePe, Freshworks' },
+  'Cloud Architect':      { tags:['aws','azure','cloud','terraform','kubernetes','networking','security','automation','gcp','infrastructure'],                        salary:'₹18–40 LPA',  desc:'Designs scalable, secure cloud infrastructure.',          companies:'AWS, Google Cloud, Wipro' },
+  'Data Engineer':        { tags:['python','sql','spark','airflow','databases','etl','cloud','bigdata','kafka','hadoop'],                                             salary:'₹8–22 LPA',   desc:'Builds pipelines that move and transform data at scale.', companies:'Databricks, Snowflake, Meesho' },
+  'Frontend Developer':   { tags:['javascript','react','css','html','typescript','ux','apis','git','nextjs','webpack'],                                              salary:'₹5–15 LPA',   desc:'Crafts interactive user interfaces for the web.',          companies:'Figma, Shopify, Zomato' },
+  'Cybersecurity Analyst':{ tags:['networking','security','linux','python','penetration_testing','firewalls','cryptography','monitoring','incident_response','siem'], salary:'₹6–18 LPA',   desc:'Protects systems and data from digital threats.',         companies:'CrowdStrike, ISRO, DRDO' },
+  'Product Manager':      { tags:['product_strategy','data_analysis','ux','apis','sql','agile','roadmapping','stakeholder_management','wireframing','research'],     salary:'₹12–28 LPA',  desc:'Defines product vision and drives cross-functional execution.', companies:'Atlassian, Paytm, Notion' },
+};
+
+const SUGGESTIONS = ['python','machine_learning','sql','docker','aws','javascript','react','tensorflow','kubernetes','data_analysis','nlp','git','linux','apis','deep_learning','cloud','java','security','ux','statistics'];
+
+const ALIASES = { 'ml':'machine_learning','node':'nodejs','node.js':'nodejs','react.js':'react','next.js':'nextjs','ci/cd':'ci_cd','cloud computing':'cloud','deep learning':'deep_learning','computer vision':'computer_vision','big data':'bigdata','machine learning':'machine_learning' };
+
+// ─── State ───────────────────────────────────────────────────
+let userSkills = [];
+
+// ─── TF-IDF Engine ───────────────────────────────────────────
+function buildIDF(roles){
+  const corpus = Object.values(roles).map(r=>r.tags);
+  const N = corpus.length;
+  const df = {};
+  corpus.forEach(doc => [...new Set(doc)].forEach(t=>{ df[t]=(df[t]||0)+1; }));
+  const idf = {};
+  Object.entries(df).forEach(([t,c])=>{ idf[t]=Math.log(N/c); });
+  return idf;
+}
+
+function tfidfVec(tags, idf){
+  const tf={}, total=tags.length;
+  tags.forEach(t=>{ tf[t]=(tf[t]||0)+1; });
+  const vec={};
+  tags.forEach(t=>{ if(idf[t]!==undefined) vec[t]=(tf[t]/total)*idf[t]; });
+  return vec;
+}
+
+function cosine(a, b){
+  let dot=0, na=0, nb=0;
+  Object.entries(a).forEach(([t,v])=>{ dot+=v*(b[t]||0); na+=v*v; });
+  Object.values(b).forEach(v=>nb+=v*v);
+  return (na>0&&nb>0) ? dot/(Math.sqrt(na)*Math.sqrt(nb)) : 0;
+}
+
+const IDF = buildIDF(JOB_ROLES);
+const ROLE_VECS = {};
+Object.entries(JOB_ROLES).forEach(([name,data])=>{ ROLE_VECS[name]=tfidfVec(data.tags,IDF); });
+
+// ─── Skill management ────────────────────────────────────────
+function normalise(raw){ let c=raw.trim().toLowerCase(); return ALIASES[c]||c.replace(/\s+/g,'_'); }
+
+function renderTags(){
+  const box = document.getElementById('tagBox');
+  box.innerHTML='';
+  userSkills.forEach((s,i)=>{
+    const span=document.createElement('span'); span.className='skill-tag';
+    span.innerHTML=s+'<span class="rm" onclick="removeSkill('+i+')">×</span>';
+    box.appendChild(span);
+  });
+  updateCount();
+  renderSuggestions();
+}
+
+function addSkill(){
+  const inp=document.getElementById('skillInp');
+  const val=normalise(inp.value);
+  if(!val){ return; }
+  if(!userSkills.includes(val)){
+    userSkills.push(val);
+    renderTags();
+  }
+  inp.value='';
+}
+
+function removeSkill(i){ userSkills.splice(i,1); renderTags(); }
+
+function updateCount(){
+  const n=userSkills.length, el=document.getElementById('skillCount'),btn=document.getElementById('runBtn');
+  if(n<3) el.innerHTML=`Add at least <span class="warn">${3-n} more skill${3-n>1?'s':''}</span> to enable matching.`;
+  else     el.innerHTML=`<span class="ok">✓ ${n} skills added</span> — ready to match!`;
+  btn.disabled=n<3;
+}
+
+function renderSuggestions(){
+  const row=document.getElementById('suggestions');
+  row.innerHTML='';
+  SUGGESTIONS.forEach(s=>{
+    const chip=document.createElement('span');
+    chip.className='sug-chip'+(userSkills.includes(s)?' used':'');
+    chip.textContent=s;
+    chip.onclick=()=>{ if(!userSkills.includes(s)){ userSkills.push(s); renderTags(); } };
+    row.appendChild(chip);
+  });
+}
+
+// ─── 4-Step Pipeline ─────────────────────────────────────────
+function runPipeline(){
+  // Animate pipeline stages
+  ['ps1','ps2','ps3','ps4'].forEach((id,i)=>{
+    setTimeout(()=>{
+      document.getElementById(id).className='pstage done';
+      if(i<3) document.getElementById(['ps1','ps2','ps3','ps4'][i+1]).className='pstage active';
+    }, i*300);
+  });
+
+  const userVec = tfidfVec(userSkills, IDF);
+  const userSet = new Set(userSkills);
+
+  // Score all roles
+  const scores = Object.entries(JOB_ROLES).map(([role,data])=>{
+    const score = cosine(userVec, ROLE_VECS[role]);
+    return { role, score, data };
+  });
+
+  // Sort descending
+  scores.sort((a,b)=>b.score-a.score);
+
+  // Render score breakdown
+  const maxScore = scores[0].score || 1;
+  let html='';
+  scores.forEach(({role,score})=>{
+    const pct=(score*100).toFixed(1);
+    const w=((score/maxScore)*100).toFixed(1);
+    html+=`<div class="score-bar-row">
+      <div class="sbl">${role}</div>
+      <div class="sb-track"><div class="sb-fill" style="width:${w}%"></div></div>
+      <div class="sb-pct">${pct}%</div>
+    </div>`;
+  });
+  document.getElementById('allScores').innerHTML=html;
+
+  // Top-3 recommendation cards
+  const top3=scores.slice(0,3);
+  const rankColors=['rank-1','rank-2','rank-3'];
+  const rankLabels=['#1 Best Match','#2 Strong Match','#3 Good Match'];
+
+  let cards='';
+  top3.forEach(({role,score,data},idx)=>{
+    const pct=(score*100).toFixed(0);
+    const matchingSkills=data.tags.filter(t=>userSet.has(t));
+    const pills=data.tags.slice(0,6).map(t=>{
+      const cls=userSet.has(t)?'rec-pill match':'rec-pill';
+      return `<span class="${cls}">${t}</span>`;
+    }).join('');
+
+    cards+=`<div class="rec-card ${rankColors[idx]}" style="animation-delay:${idx*0.12}s">
+      <div class="rank-badge">${rankLabels[idx]}</div>
+      <div class="rec-role">${role}</div>
+      <div class="rec-desc">${data.desc}</div>
+      <div class="rec-match">
+        <div class="pct">${pct}%</div>
+        <div class="label">cosine<br>similarity</div>
+      </div>
+      <div class="rec-bar-track"><div class="rec-bar-fill" style="width:${pct}%"></div></div>
+      <div class="rec-pills">${pills}</div>
+      <div class="rec-meta">
+        <strong>Salary</strong>: ${data.salary}<br>
+        <strong>Companies</strong>: ${data.companies}<br>
+        <strong>Skills matched</strong>: ${matchingSkills.length}/${data.tags.length}
+      </div>
+    </div>`;
+  });
+
+  document.getElementById('recGrid').innerHTML=cards;
+  document.getElementById('inputCard').style.display='none';
+  document.getElementById('results').style.display='block';
+  document.getElementById('results').scrollIntoView({behavior:'smooth'});
+}
+
+function reset(){
+  userSkills=[];
+  renderTags();
+  document.getElementById('inputCard').style.display='block';
+  document.getElementById('results').style.display='none';
+  ['ps2','ps3','ps4'].forEach(id=>document.getElementById(id).className='pstage');
+  document.getElementById('ps1').className='pstage active';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ─── Keyboard support ────────────────────────────────────────
+document.getElementById('skillInp').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); addSkill(); } });
+
+// ─── Boot ─────────────────────────────────────────────────────
+renderSuggestions();
+updateCount();
+</script>
+</body>
+</html>

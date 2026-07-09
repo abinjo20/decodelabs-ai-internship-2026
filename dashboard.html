@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DecodeLabs — Project 2: KNN Classifier</title>
+<style>
+/* ── Design tokens — blueprint grid aesthetic matching the P2 deck ── */
+:root{
+  --bg:      #EEF1F7;
+  --grid:    #C8D3E8;
+  --navy:    #0D2B5E;
+  --blue:    #1A4A9C;
+  --orange:  #E55A1C;
+  --green:   #1A7A4A;
+  --text:    #111827;
+  --sub:     #4B5A72;
+  --surface: #FFFFFF;
+  --border:  #B0BCE0;
+  --shadow:  0 2px 12px rgba(13,43,94,.09);
+  --mono:    'Roboto Mono', 'Courier New', monospace;
+}
+*{ box-sizing:border-box; margin:0; padding:0; }
+body{
+  background: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
+
+/* ── Layout ── */
+.wrap{ max-width:1020px; margin:0 auto; padding:28px 20px 60px; }
+
+/* ── Header ── */
+.hdr{ display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:22px; }
+.eyebrow{ font-family:var(--mono); font-size:10px; letter-spacing:.12em; color:var(--sub); text-transform:uppercase; }
+h1{ font-size:26px; font-weight:800; color:var(--navy); letter-spacing:-.02em; margin-top:4px; }
+h1 span{ color:var(--orange); }
+.badge{
+  font-family:var(--mono); font-size:10px; letter-spacing:.08em;
+  background:var(--navy); color:#fff;
+  padding:5px 11px; border-radius:4px; margin-top:6px;
+}
+
+/* ── Pipeline strip ── */
+.pipeline{
+  display:flex; align-items:center; gap:0;
+  background:var(--surface); border:1.5px solid var(--border);
+  border-radius:10px; padding:10px 16px; margin-bottom:18px;
+  box-shadow:var(--shadow); overflow-x:auto;
+}
+.pstage{
+  display:flex; flex-direction:column; align-items:center;
+  font-family:var(--mono); font-size:10px; text-transform:uppercase;
+  letter-spacing:.08em; color:var(--sub); white-space:nowrap;
+  min-width:88px;
+}
+.pstage .icon{ font-size:18px; margin-bottom:4px; }
+.parrow{ font-size:18px; color:var(--orange); font-weight:700; padding:0 6px; margin-bottom:12px; }
+
+/* ── Grid of cards ── */
+.grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.grid.triple{ grid-template-columns:1fr 1fr 1fr; }
+@media(max-width:640px){ .grid,.grid.triple{ grid-template-columns:1fr; } }
+
+.card{
+  background:var(--surface); border:1.5px solid var(--border);
+  border-radius:10px; padding:16px 18px;
+  box-shadow:var(--shadow);
+}
+.card-title{
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--blue); margin-bottom:10px;
+  display:flex; align-items:center; gap:6px;
+}
+.card-title::before{
+  content:''; display:block; width:3px; height:14px;
+  background:var(--orange); border-radius:2px;
+}
+
+/* ── Metrics row ── */
+.metrics{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
+.metric{
+  background:var(--bg); border:1.5px solid var(--border);
+  border-radius:8px; padding:10px 12px; text-align:center;
+}
+.metric .val{
+  font-family:var(--mono); font-size:22px; font-weight:700;
+  color:var(--navy);
+}
+.metric .val.good{ color:var(--green); }
+.metric .lbl{ font-size:10px; color:var(--sub); margin-top:2px; text-transform:uppercase; letter-spacing:.07em; }
+
+/* ── K Slider ── */
+.slider-row{ display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+.slider-row label{ font-family:var(--mono); font-size:11px; color:var(--sub); white-space:nowrap; }
+input[type=range]{
+  flex:1; accent-color:var(--orange); cursor:pointer;
+}
+.k-val{
+  font-family:var(--mono); font-size:18px; font-weight:700; color:var(--orange);
+  min-width:28px; text-align:center;
+}
+
+/* ── Elbow chart ── */
+#elbowCanvas{ width:100%; border-radius:6px; border:1px solid var(--border); background:var(--bg); }
+
+/* ── Confusion matrix ── */
+.cm-wrap{ overflow-x:auto; }
+table{ border-collapse:collapse; width:100%; font-size:12px; font-family:var(--mono); }
+th,td{ padding:7px 10px; text-align:center; border:1px solid var(--border); }
+th{ background:var(--navy); color:#fff; font-weight:600; font-size:10px; letter-spacing:.06em; }
+.cm-tp{ background:#d4edda; color:#155724; font-weight:700; }
+.cm-fp{ background:#f8d7da; color:#721c24; }
+.cm-zero{ color:var(--sub); }
+
+/* ── Feature bars ── */
+.feat-list{ display:flex; flex-direction:column; gap:8px; }
+.feat-item label{ font-size:11px; color:var(--sub); display:block; margin-bottom:3px; font-family:var(--mono); }
+.feat-item input[type=range]{ width:100%; accent-color:var(--blue); }
+.feat-val{
+  font-family:var(--mono); font-size:13px; color:var(--navy); font-weight:600;
+  display:inline-block; width:36px;
+}
+
+/* ── Prediction result ── */
+.pred-result{
+  text-align:center; padding:16px;
+  background: linear-gradient(135deg, var(--navy), var(--blue));
+  color:#fff; border-radius:10px; margin-top:12px;
+}
+.pred-result .species{
+  font-size:24px; font-weight:800; letter-spacing:-.01em; text-transform:uppercase;
+}
+.pred-result .species.setosa{ color:#7FFFD4; }
+.pred-result .species.versicolor{ color:#FFD700; }
+.pred-result .species.virginica{ color:#FF8C69; }
+.pred-result .conf{ font-family:var(--mono); font-size:11px; opacity:.8; margin-top:4px; }
+
+/* ── Proba bars ── */
+.proba-bars{ display:flex; flex-direction:column; gap:5px; margin-top:10px; }
+.pbar-row{ display:flex; align-items:center; gap:8px; }
+.pbar-label{ font-family:var(--mono); font-size:10px; width:78px; color:var(--sub); }
+.pbar-track{ flex:1; height:10px; background:var(--bg); border-radius:4px; border:1px solid var(--border); overflow:hidden; }
+.pbar-fill{ height:100%; border-radius:4px; transition:width .4s ease; }
+.pbar-pct{ font-family:var(--mono); font-size:10px; width:38px; text-align:right; color:var(--navy); }
+
+/* ── Report table ── */
+.report-table th{ background:var(--blue); }
+.report-table .total-row td{ font-weight:700; background:#f0f4ff; }
+
+/* ── Divider ── */
+.divider{ height:1px; background:var(--border); margin:18px 0; }
+
+/* ── Footer ── */
+.footer{ font-family:var(--mono); font-size:10px; color:var(--sub); text-align:center; margin-top:28px; letter-spacing:.06em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <div class="hdr">
+    <div>
+      <div class="eyebrow">DecodeLabs / Project 2 / Batch 2026</div>
+      <h1>Data Classification <span>Using AI</span></h1>
+    </div>
+    <div class="badge">KNN · IRIS DATASET · SUPERVISED LEARNING</div>
+  </div>
+
+  <!-- PIPELINE STRIP -->
+  <div class="pipeline">
+    <div class="pstage"><div class="icon">🌸</div>Iris Dataset</div>
+    <div class="parrow">→</div>
+    <div class="pstage"><div class="icon">📐</div>StandardScaler</div>
+    <div class="parrow">→</div>
+    <div class="pstage"><div class="icon">✂️</div>80/20 Split</div>
+    <div class="parrow">→</div>
+    <div class="pstage"><div class="icon">⚙️</div>KNN · fit()</div>
+    <div class="parrow">→</div>
+    <div class="pstage"><div class="icon">🔮</div>predict()</div>
+    <div class="parrow">→</div>
+    <div class="pstage"><div class="icon">📊</div>F1 + CM</div>
+  </div>
+
+  <!-- METRICS -->
+  <div class="metrics" id="metricsRow">
+    <div class="metric"><div class="val good" id="m-acc">–</div><div class="lbl">Accuracy</div></div>
+    <div class="metric"><div class="val good" id="m-f1">–</div><div class="lbl">F1 Score (macro)</div></div>
+    <div class="metric"><div class="val" id="m-k">–</div><div class="lbl">Active K</div></div>
+  </div>
+
+  <!-- ROW 1: Elbow chart + K slider / Confusion matrix -->
+  <div class="grid" style="margin-bottom:14px;">
+
+    <div class="card">
+      <div class="card-title">Elbow Method — Choose K</div>
+      <div class="slider-row">
+        <label>K =</label>
+        <input type="range" id="kSlider" min="1" max="20" value="5">
+        <div class="k-val" id="kDisplay">5</div>
+      </div>
+      <canvas id="elbowCanvas" height="160"></canvas>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--sub);margin-top:8px;text-align:center;">
+        Orange dot = selected K &nbsp;·&nbsp; Lower error rate = better
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Confusion Matrix</div>
+      <div class="cm-wrap" id="cmWrap"><!-- rendered by JS --></div>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--sub);margin-top:10px;">
+        ✓ True Positives (diagonal) &nbsp;·&nbsp; ✗ Misclassifications (off-diagonal)
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ROW 2: Classification report / Live predictor -->
+  <div class="grid">
+
+    <div class="card">
+      <div class="card-title">Classification Report</div>
+      <div id="reportWrap"><!-- rendered by JS --></div>
+      <div class="divider"></div>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--sub);">
+        <strong>Precision</strong> = TP / (TP+FP) &nbsp; <strong>Recall</strong> = TP / (TP+FN) &nbsp; <strong>F1</strong> = harmonic mean
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Live Predictor — Single Sample</div>
+      <div class="feat-list">
+        <div class="feat-item">
+          <label>Sepal Length (cm) &nbsp;<span class="feat-val" id="v-sl">5.1</span></label>
+          <input type="range" id="sl" min="4.0" max="8.0" step="0.1" value="5.1">
+        </div>
+        <div class="feat-item">
+          <label>Sepal Width (cm) &nbsp;<span class="feat-val" id="v-sw">3.5</span></label>
+          <input type="range" id="sw" min="2.0" max="4.5" step="0.1" value="3.5">
+        </div>
+        <div class="feat-item">
+          <label>Petal Length (cm) &nbsp;<span class="feat-val" id="v-pl">1.4</span></label>
+          <input type="range" id="pl" min="1.0" max="7.0" step="0.1" value="1.4">
+        </div>
+        <div class="feat-item">
+          <label>Petal Width (cm) &nbsp;<span class="feat-val" id="v-pw">0.2</span></label>
+          <input type="range" id="pw" min="0.1" max="2.5" step="0.1" value="0.2">
+        </div>
+      </div>
+      <div class="pred-result" id="predResult">
+        <div class="species" id="predSpecies">–</div>
+        <div class="conf" id="predConf">adjust sliders to predict</div>
+      </div>
+      <div class="proba-bars" id="probaBars"></div>
+    </div>
+
+  </div>
+
+  <div class="footer">DECODELABS · PROJECT 2 · IPO FRAMEWORK · KNN ALGORITHM · IRIS BENCHMARK</div>
+
+</div><!-- /wrap -->
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// IRIS DATASET — all 150 samples embedded (no server needed)
+// features: [sepal_l, sepal_w, petal_l, petal_w], label: 0/1/2
+// ─────────────────────────────────────────────────────────────
+const IRIS_DATA = [
+[5.1,3.5,1.4,0.2,0],[4.9,3.0,1.4,0.2,0],[4.7,3.2,1.3,0.2,0],[4.6,3.1,1.5,0.2,0],
+[5.0,3.6,1.4,0.2,0],[5.4,3.9,1.7,0.4,0],[4.6,3.4,1.4,0.3,0],[5.0,3.4,1.5,0.2,0],
+[4.4,2.9,1.4,0.2,0],[4.9,3.1,1.5,0.1,0],[5.4,3.7,1.5,0.2,0],[4.8,3.4,1.6,0.2,0],
+[4.8,3.0,1.4,0.1,0],[4.3,3.0,1.1,0.1,0],[5.8,4.0,1.2,0.2,0],[5.7,4.4,1.5,0.4,0],
+[5.4,3.9,1.3,0.4,0],[5.1,3.5,1.4,0.3,0],[5.7,3.8,1.7,0.3,0],[5.1,3.8,1.5,0.3,0],
+[5.4,3.4,1.7,0.2,0],[5.1,3.7,1.5,0.4,0],[4.6,3.6,1.0,0.2,0],[5.1,3.3,1.7,0.5,0],
+[4.8,3.4,1.9,0.2,0],[5.0,3.0,1.6,0.2,0],[5.0,3.4,1.6,0.4,0],[5.2,3.5,1.5,0.2,0],
+[5.2,3.4,1.4,0.2,0],[4.7,3.2,1.6,0.2,0],[4.8,3.1,1.6,0.2,0],[5.4,3.4,1.5,0.4,0],
+[5.2,4.1,1.5,0.1,0],[5.5,4.2,1.4,0.2,0],[4.9,3.1,1.5,0.1,0],[5.0,3.2,1.2,0.2,0],
+[5.5,3.5,1.3,0.2,0],[4.9,3.1,1.5,0.1,0],[4.4,3.0,1.3,0.2,0],[5.1,3.4,1.5,0.2,0],
+[5.0,3.5,1.3,0.3,0],[4.5,2.3,1.3,0.3,0],[4.4,3.2,1.3,0.2,0],[5.0,3.5,1.6,0.6,0],
+[5.1,3.8,1.9,0.4,0],[4.8,3.0,1.4,0.3,0],[5.1,3.8,1.6,0.2,0],[4.6,3.2,1.4,0.2,0],
+[5.3,3.7,1.5,0.2,0],[5.0,3.3,1.4,0.2,0],
+[7.0,3.2,4.7,1.4,1],[6.4,3.2,4.5,1.5,1],[6.9,3.1,4.9,1.5,1],[5.5,2.3,4.0,1.3,1],
+[6.5,2.8,4.6,1.5,1],[5.7,2.8,4.5,1.3,1],[6.3,3.3,4.7,1.6,1],[4.9,2.4,3.3,1.0,1],
+[6.6,2.9,4.6,1.3,1],[5.2,2.7,3.9,1.4,1],[5.0,2.0,3.5,1.0,1],[5.9,3.0,4.2,1.5,1],
+[6.0,2.2,4.0,1.0,1],[6.1,2.9,4.7,1.4,1],[5.6,2.9,3.6,1.3,1],[6.7,3.1,4.4,1.4,1],
+[5.6,3.0,4.5,1.5,1],[5.8,2.7,4.1,1.0,1],[6.2,2.2,4.5,1.5,1],[5.6,2.5,3.9,1.1,1],
+[5.9,3.2,4.8,1.8,1],[6.1,2.8,4.0,1.3,1],[6.3,2.5,4.9,1.5,1],[6.1,2.8,4.7,1.2,1],
+[6.4,2.9,4.3,1.3,1],[6.6,3.0,4.4,1.4,1],[6.8,2.8,4.8,1.4,1],[6.7,3.0,5.0,1.7,1],
+[6.0,2.9,4.5,1.5,1],[5.7,2.6,3.5,1.0,1],[5.5,2.4,3.8,1.1,1],[5.5,2.4,3.7,1.0,1],
+[5.8,2.7,3.9,1.2,1],[6.0,2.7,5.1,1.6,1],[5.4,3.0,4.5,1.5,1],[6.0,3.4,4.5,1.6,1],
+[6.7,3.1,4.7,1.5,1],[6.3,2.3,4.4,1.3,1],[5.6,3.0,4.1,1.3,1],[5.5,2.5,4.0,1.3,1],
+[5.5,2.6,4.4,1.2,1],[6.1,3.0,4.6,1.4,1],[5.8,2.6,4.0,1.2,1],[5.0,2.3,3.3,1.0,1],
+[5.6,2.7,4.2,1.3,1],[5.7,3.0,4.2,1.2,1],[5.7,2.9,4.2,1.3,1],[6.2,2.9,4.3,1.3,1],
+[5.1,2.5,3.0,1.1,1],[5.7,2.8,4.1,1.3,1],
+[6.3,3.3,6.0,2.5,2],[5.8,2.7,5.1,1.9,2],[7.1,3.0,5.9,2.1,2],[6.3,2.9,5.6,1.8,2],
+[6.5,3.0,5.8,2.2,2],[7.6,3.0,6.6,2.1,2],[4.9,2.5,4.5,1.7,2],[7.3,2.9,6.3,1.8,2],
+[6.7,2.5,5.8,1.8,2],[7.2,3.6,6.1,2.5,2],[6.5,3.2,5.1,2.0,2],[6.4,2.7,5.3,1.9,2],
+[6.8,3.0,5.5,2.1,2],[5.7,2.5,5.0,2.0,2],[5.8,2.8,5.1,2.4,2],[6.4,3.2,5.3,2.3,2],
+[6.5,3.0,5.5,1.8,2],[7.7,3.8,6.7,2.2,2],[7.7,2.6,6.9,2.3,2],[6.0,2.2,5.0,1.5,2],
+[6.9,3.2,5.7,2.3,2],[5.6,2.8,4.9,2.0,2],[7.7,2.8,6.7,2.0,2],[6.3,2.7,4.9,1.8,2],
+[6.7,3.3,5.7,2.1,2],[7.2,3.2,6.0,1.8,2],[6.2,2.8,4.8,1.8,2],[6.1,3.0,4.9,1.8,2],
+[6.4,2.8,5.6,2.1,2],[7.2,3.0,5.8,1.6,2],[7.4,2.8,6.1,1.9,2],[7.9,3.8,6.4,2.0,2],
+[6.4,2.8,5.6,2.2,2],[6.3,2.8,5.1,1.5,2],[6.1,2.6,5.6,1.4,2],[7.7,3.0,6.1,2.3,2],
+[6.3,3.4,5.6,2.4,2],[6.4,3.1,5.5,1.8,2],[6.0,3.0,4.8,1.8,2],[6.9,3.1,5.4,2.1,2],
+[6.7,3.1,5.6,2.4,2],[6.9,3.1,5.1,2.3,2],[5.8,2.7,5.1,1.9,2],[6.8,3.2,5.9,2.3,2],
+[6.7,3.3,5.7,2.5,2],[6.7,3.0,5.2,2.3,2],[6.3,2.5,5.0,1.9,2],[6.5,3.0,5.2,2.0,2],
+[6.2,3.4,5.4,2.3,2],[5.9,3.0,5.1,1.8,2]
+];
+
+const CLASSES = ['setosa','versicolor','virginica'];
+const COLORS  = ['#1A7A4A','#1A4A9C','#E55A1C'];
+
+// ─── Statistics helpers ───────────────────────────────────────
+function mean(arr){ return arr.reduce((s,v)=>s+v,0)/arr.length; }
+function std(arr){
+  const m = mean(arr);
+  return Math.sqrt(arr.map(v=>(v-m)**2).reduce((s,v)=>s+v,0)/arr.length);
+}
+
+// ─── Seed-based deterministic shuffle (seed 42 = matches Python) ─
+function seededShuffle(arr, seed){
+  let s = seed;
+  function rand(){ s = (s*1664525+1013904223)>>>0; return s/0xFFFFFFFF; }
+  const a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a;
+}
+
+// ─── Build train/test split ───────────────────────────────────
+function buildSplit(){
+  // Stratified: shuffle within each class then combine
+  const byClass = [0,1,2].map(c => IRIS_DATA.filter(r=>r[4]===c));
+  let train=[], test=[];
+  byClass.forEach(cls=>{
+    const sh = seededShuffle(cls, 42);
+    const n  = Math.round(sh.length*0.8);
+    train = train.concat(sh.slice(0,n));
+    test  = test.concat(sh.slice(n));
+  });
+  return {train, test};
+}
+
+// ─── StandardScaler ──────────────────────────────────────────
+function buildScaler(data){
+  const n = 4;
+  const means  = Array.from({length:n},(_,i)=>mean(data.map(r=>r[i])));
+  const stds   = Array.from({length:n},(_,i)=>std(data.map(r=>r[i])));
+  return {
+    transform(row){ return row.map((v,i)=>(v-means[i])/stds[i]); }
+  };
+}
+
+// ─── Euclidean distance ───────────────────────────────────────
+function dist(a,b){ return Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0)); }
+
+// ─── KNN predict (one sample) ────────────────────────────────
+function knnPredict(trainScaled, trainLabels, sample, k){
+  const dists = trainScaled.map((r,i)=>({d:dist(r,sample),label:trainLabels[i]}));
+  dists.sort((a,b)=>a.d-b.d);
+  const nbrs = dists.slice(0,k);
+  const votes = [0,0,0];
+  nbrs.forEach(n=>votes[n.label]++);
+  const probas = votes.map(v=>v/k);
+  return { pred: votes.indexOf(Math.max(...votes)), probas };
+}
+
+// ─── Run full model for a given K ────────────────────────────
+let trainData, testData, scaler, trainScaled, testScaled, trainLabels, testLabels;
+
+function runModel(k){
+  const {train, test} = buildSplit();
+  trainData = train; testData = test;
+  scaler = buildScaler(train.map(r=>r.slice(0,4)));
+  trainScaled = train.map(r=>scaler.transform(r.slice(0,4)));
+  testScaled  = test.map(r=>scaler.transform(r.slice(0,4)));
+  trainLabels = train.map(r=>r[4]);
+  testLabels  = test.map(r=>r[4]);
+
+  const results = testScaled.map((s,i)=>knnPredict(trainScaled,trainLabels,s,k));
+  const preds   = results.map(r=>r.pred);
+
+  // confusion matrix
+  const cm = [[0,0,0],[0,0,0],[0,0,0]];
+  preds.forEach((p,i)=>cm[testLabels[i]][p]++);
+
+  // per-class metrics
+  const report = CLASSES.map((name,c)=>{
+    const tp = cm[c][c];
+    const fp = cm.reduce((s,row,i)=>i!==c?s+row[c]:s,0);
+    const fn = cm[c].reduce((s,v,j)=>j!==c?s+v:s,0);
+    const prec   = tp+fp ? tp/(tp+fp) : 0;
+    const recall = tp+fn ? tp/(tp+fn) : 0;
+    const f1     = prec+recall ? 2*prec*recall/(prec+recall) : 0;
+    const support= cm[c].reduce((s,v)=>s+v,0);
+    return {name,tp,fp,fn,prec,recall,f1,support};
+  });
+
+  const acc = preds.filter((p,i)=>p===testLabels[i]).length / preds.length;
+  const f1macro = report.reduce((s,r)=>s+r.f1,0)/3;
+
+  return {cm, report, acc, f1macro, preds, results};
+}
+
+// ─── Elbow error rates (K 1..20) ─────────────────────────────
+function computeElbow(){
+  const {train, test} = buildSplit();
+  const sc = buildScaler(train.map(r=>r.slice(0,4)));
+  const trs = train.map(r=>sc.transform(r.slice(0,4)));
+  const tes = test.map(r=>sc.transform(r.slice(0,4)));
+  const trl = train.map(r=>r[4]);
+  const tel = test.map(r=>r[4]);
+  return Array.from({length:20},(_,i)=>{
+    const k=i+1, preds=tes.map(s=>knnPredict(trs,trl,s,k).pred);
+    return +(1-preds.filter((p,j)=>p===tel[j]).length/preds.length).toFixed(4);
+  });
+}
+
+const ELBOW_ERRORS = computeElbow();
+
+// ─── Render functions ─────────────────────────────────────────
+
+function renderMetrics(acc, f1, k){
+  document.getElementById('m-acc').textContent = (acc*100).toFixed(1)+'%';
+  document.getElementById('m-f1').textContent  = f1.toFixed(3);
+  document.getElementById('m-k').textContent   = k;
+}
+
+function renderElbow(k){
+  const canvas = document.getElementById('elbowCanvas');
+  const W=canvas.offsetWidth||540, H=160;
+  canvas.width=W; canvas.height=H;
+  const ctx=canvas.getContext('2d');
+  const pad={top:16,right:16,bottom:30,left:40};
+  const cw=W-pad.left-pad.right, ch=H-pad.top-pad.bottom;
+  const maxE=Math.max(...ELBOW_ERRORS)*1.3||0.1;
+  const xs=i=>pad.left+i*cw/19;
+  const ys=v=>pad.top+ch*(1-v/maxE);
+  ctx.clearRect(0,0,W,H);
+
+  // grid lines
+  ctx.strokeStyle='#C8D3E8'; ctx.lineWidth=1;
+  [0,.02,.04,.06,.08].forEach(v=>{
+    ctx.beginPath(); ctx.moveTo(pad.left,ys(v)); ctx.lineTo(W-pad.right,ys(v)); ctx.stroke();
+    ctx.fillStyle='#4B5A72'; ctx.font='9px Roboto Mono,monospace';
+    ctx.fillText((v*100).toFixed(0)+'%',2,ys(v)+3);
+  });
+
+  // line
+  ctx.beginPath(); ctx.strokeStyle='#1A4A9C'; ctx.lineWidth=2;
+  ELBOW_ERRORS.forEach((e,i)=>{ i===0?ctx.moveTo(xs(i),ys(e)):ctx.lineTo(xs(i),ys(e)); });
+  ctx.stroke();
+
+  // dots
+  ELBOW_ERRORS.forEach((e,i)=>{
+    ctx.beginPath();
+    ctx.arc(xs(i),ys(e),i+1===k?6:3,0,Math.PI*2);
+    ctx.fillStyle=i+1===k?'#E55A1C':'#1A4A9C'; ctx.fill();
+    if(i+1===k){
+      ctx.fillStyle='#E55A1C'; ctx.font='bold 10px Roboto Mono,monospace';
+      ctx.fillText('K='+k,xs(i)-8,ys(e)-10);
+    }
+  });
+
+  // x axis labels
+  ctx.fillStyle='#4B5A72'; ctx.font='9px Roboto Mono,monospace';
+  [1,5,10,15,20].forEach(v=>{ ctx.fillText(v,xs(v-1)-4,H-6); });
+}
+
+function renderCM(cm){
+  const wrap = document.getElementById('cmWrap');
+  let html = '<table><thead><tr><th style="background:var(--bg);color:var(--sub);">Actual \\ Pred</th>';
+  CLASSES.forEach(n=>{ html+=`<th>${n}</th>`; });
+  html+='</tr></thead><tbody>';
+  cm.forEach((row,i)=>{
+    html+=`<tr><th style="background:var(--blue)">${CLASSES[i]}</th>`;
+    row.forEach((v,j)=>{
+      const cls = i===j?'cm-tp':(v>0?'cm-fp':'cm-zero');
+      html+=`<td class="${cls}">${v}</td>`;
+    });
+    html+='</tr>';
+  });
+  html+='</tbody></table>';
+  wrap.innerHTML=html;
+}
+
+function renderReport(report, acc, f1){
+  const fmt=v=>(v*100).toFixed(1)+'%';
+  const f3=v=>v.toFixed(3);
+  let html=`<table class="report-table"><thead><tr>
+    <th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th>
+  </tr></thead><tbody>`;
+  report.forEach(r=>{
+    html+=`<tr><td style="text-align:left;font-weight:600">${r.name}</td>
+      <td>${fmt(r.prec)}</td><td>${fmt(r.recall)}</td><td>${f3(r.f1)}</td><td>${r.support}</td></tr>`;
+  });
+  html+=`<tr class="total-row"><td style="text-align:left">overall</td>
+    <td colspan="2" style="text-align:center">${fmt(acc)} accuracy</td>
+    <td>${f3(f1)}</td>
+    <td>${report.reduce((s,r)=>s+r.support,0)}</td></tr>
+  </tbody></table>`;
+  document.getElementById('reportWrap').innerHTML=html;
+}
+
+function renderPrediction(sample){
+  if(!trainScaled) return;
+  const k = parseInt(document.getElementById('kSlider').value);
+  const scaled = scaler.transform(sample);
+  const {pred, probas} = knnPredict(trainScaled, trainLabels, scaled, k);
+  const name = CLASSES[pred];
+
+  const res = document.getElementById('predResult');
+  const sp  = document.getElementById('predSpecies');
+  const conf= document.getElementById('predConf');
+  sp.textContent=name.toUpperCase();
+  sp.className='species '+name;
+  conf.textContent=`Confidence: ${(probas[pred]*100).toFixed(0)}%  (K=${k} neighbour vote)`;
+
+  const barColors=['#1A7A4A','#1A4A9C','#E55A1C'];
+  let bhtml='';
+  CLASSES.forEach((c,i)=>{
+    bhtml+=`<div class="pbar-row">
+      <div class="pbar-label">${c}</div>
+      <div class="pbar-track"><div class="pbar-fill" style="width:${probas[i]*100}%;background:${barColors[i]}"></div></div>
+      <div class="pbar-pct">${(probas[i]*100).toFixed(0)}%</div>
+    </div>`;
+  });
+  document.getElementById('probaBars').innerHTML=bhtml;
+}
+
+function refresh(k){
+  const {cm, report, acc, f1macro} = runModel(k);
+  renderMetrics(acc, f1macro, k);
+  renderElbow(k);
+  renderCM(cm);
+  renderReport(report, acc, f1macro);
+  updatePred();
+}
+
+function getSample(){
+  return [
+    parseFloat(document.getElementById('sl').value),
+    parseFloat(document.getElementById('sw').value),
+    parseFloat(document.getElementById('pl').value),
+    parseFloat(document.getElementById('pw').value),
+  ];
+}
+
+function updatePred(){
+  const s = getSample();
+  ['sl','sw','pl','pw'].forEach(id=>{
+    const map={'sl':'v-sl','sw':'v-sw','pl':'v-pl','pw':'v-pw'};
+    document.getElementById(map[id]).textContent=
+      parseFloat(document.getElementById(id).value).toFixed(1);
+  });
+  renderPrediction(s);
+}
+
+// ─── Wire events ─────────────────────────────────────────────
+const kSlider = document.getElementById('kSlider');
+kSlider.addEventListener('input', ()=>{
+  const k=parseInt(kSlider.value);
+  document.getElementById('kDisplay').textContent=k;
+  refresh(k);
+});
+
+['sl','sw','pl','pw'].forEach(id=>
+  document.getElementById(id).addEventListener('input', updatePred)
+);
+
+// ─── Boot ─────────────────────────────────────────────────────
+refresh(5);
+window.addEventListener('resize', ()=> renderElbow(parseInt(kSlider.value)));
+</script>
+</body>
+</html>

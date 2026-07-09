@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DecodeLabs — Rule-Based Chatbot</title>
+<style>
+  @import url('https://cdnjs.cloudflare.com/ajax/libs/jetbrains-mono/2.304/jetbrains-mono.css');
+
+  :root{
+    --bg: #0B0E11;
+    --panel: #11161B;
+    --line: #1E2730;
+    --cyan: #5EE6E0;
+    --blue: #7AA9FF;
+    --amber: #FFB454;
+    --text: #E8EDF2;
+    --muted: #6B7785;
+    --bot-bubble: #161C22;
+    --user-bubble: #16222B;
+  }
+
+  *{ box-sizing:border-box; }
+
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-image:
+      linear-gradient(var(--line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 28px 28px;
+    background-attachment: fixed;
+  }
+
+  .wrap{
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 28px 20px 40px;
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .brand{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  h1{
+    margin: 4px 0 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  h1 span{
+    background: linear-gradient(90deg, var(--cyan), var(--blue));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .status{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--cyan);
+    display:flex;
+    align-items:center;
+    gap:6px;
+    white-space:nowrap;
+    margin-top: 6px;
+  }
+  .dot{
+    width:7px; height:7px; border-radius:50%;
+    background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+
+  /* ---------- Trace pipeline (the signature element) ---------- */
+  .pipeline{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .pipeline .row{
+    display:flex;
+    align-items:center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .stage{
+    padding: 4px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: #0E1318;
+    color: var(--muted);
+    transition: all .25s ease;
+  }
+  .stage.active{
+    border-color: var(--cyan);
+    color: var(--cyan);
+    box-shadow: 0 0 0 1px rgba(94,230,224,0.15), 0 0 10px rgba(94,230,224,0.15);
+  }
+  .stage.miss{
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+  .arrow{ color: var(--line); }
+  .trace-detail{
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+    min-height: 16px;
+    color: var(--cyan);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .trace-detail .key{ color: var(--muted); }
+  .trace-detail.miss{ color: var(--amber); }
+
+  /* ---------- Chat log ---------- */
+  .log{
+    display:flex;
+    flex-direction:column;
+    gap: 10px;
+    min-height: 320px;
+    margin-bottom: 14px;
+  }
+  .msg{
+    max-width: 78%;
+    padding: 10px 13px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.45;
+    animation: rise .25s ease;
+  }
+  @keyframes rise{ from{ opacity:0; transform: translateY(4px); } to{ opacity:1; transform:none; } }
+
+  .msg.user{
+    align-self: flex-end;
+    background: var(--user-bubble);
+    border: 1px solid var(--line);
+    border-bottom-right-radius: 3px;
+  }
+  .msg.bot{
+    align-self: flex-start;
+    background: var(--bot-bubble);
+    border: 1px solid var(--line);
+    border-bottom-left-radius: 3px;
+  }
+  .msg.bot.fallback{
+    border-color: rgba(255,180,84,0.35);
+  }
+  .msg .label{
+    display:block;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .msg.bot .label{ color: var(--cyan); }
+  .msg.bot.fallback .label{ color: var(--amber); }
+
+  /* ---------- Input row ---------- */
+  .inputRow{
+    display:flex;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 6px;
+  }
+  .inputRow input{
+    flex:1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    padding: 10px 10px;
+  }
+  .inputRow input::placeholder{ color: var(--muted); }
+  .inputRow button{
+    background: linear-gradient(90deg, var(--cyan), var(--blue));
+    border: none;
+    color: #06222b;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 0 18px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: filter .15s ease;
+  }
+  .inputRow button:hover{ filter: brightness(1.08); }
+  .inputRow button:active{ filter: brightness(0.92); }
+
+  .hint{
+    margin-top: 10px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    color: var(--muted);
+    text-align:center;
+  }
+  .hint b{ color: var(--cyan); font-weight: 600; }
+
+  ::selection{ background: rgba(94,230,224,0.25); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="brand">DecodeLabs / Project 1</div>
+      <h1>The <span>Logic Engine</span></h1>
+    </div>
+    <div class="status"><span class="dot"></span>RULE-BASED · DETERMINISTIC</div>
+  </header>
+
+  <!-- Live trace pipeline: shows the IPO model firing on every message -->
+  <div class="pipeline">
+    <div class="row">
+      <span class="stage" id="s-input">INPUT</span>
+      <span class="arrow">→</span>
+      <span class="stage" id="s-clean">SANITIZE</span>
+      <span class="arrow">→</span>
+      <span class="stage" id="s-match">MATCH</span>
+      <span class="arrow">→</span>
+      <span class="stage" id="s-out">RESPOND</span>
+    </div>
+    <div class="trace-detail" id="trace">awaiting input…</div>
+  </div>
+
+  <div class="log" id="log"></div>
+
+  <div class="inputRow">
+    <input id="userInput" type="text" placeholder="Type a message — try 'hello', 'help', or 'bye'" autocomplete="off"/>
+    <button id="sendBtn">Send</button>
+  </div>
+
+  <div class="hint">responses.get(clean_input, <b>fallback</b>) — every reply below is a real dictionary lookup, not a guess.</div>
+
+</div>
+
+<script>
+(function(){
+
+  // ---------------------------------------------------------------
+  // KNOWLEDGE BASE — identical logic to chatbot.py
+  // ---------------------------------------------------------------
+  const KNOWLEDGE_BASE = {
+    greeting: {
+      triggers: ["hello","hi","hey","good morning","good evening","yo"],
+      replies: ["Hey there! How can I help you today?","Hello! What can I do for you?","Hi! Good to see you."]
+    },
+    farewell: {
+      triggers: ["bye","goodbye","see you","exit","quit"],
+      replies: ["Goodbye! Have a great day.","See you next time!"]
+    },
+    thanks: {
+      triggers: ["thanks","thank you","appreciate it","thx"],
+      replies: ["You're welcome!","Anytime, happy to help."]
+    },
+    identity: {
+      triggers: ["who are you","what are you","your name"],
+      replies: ["I'm a rule-based chatbot built for DecodeLabs' Project 1.","Just a friendly logic engine — no neural networks here, only if-else!"]
+    },
+    wellbeing: {
+      triggers: ["how are you","how's it going","how are things"],
+      replies: ["I'm running smoothly, thanks for asking! How about you?","All systems green. How can I help?"]
+    },
+    capabilities: {
+      triggers: ["what can you do","help","what do you do"],
+      replies: ["I can respond to greetings, answer a few questions about myself, and say goodbye properly. Try 'hello' or 'who are you'!"]
+    },
+    joke: {
+      triggers: ["tell me a joke","make me laugh","joke"],
+      replies: ["Why do programmers prefer dark mode? Because light attracts bugs.","I'd tell you a UDP joke, but you might not get it."]
+    }
+  };
+
+  const FALLBACKS = [
+    "I do not understand. Could you rephrase that?",
+    "Sorry, I don't have a rule for that yet.",
+    "Hmm, I'm not trained on that one. Try 'help' to see what I can do."
+  ];
+
+  // Flatten to {trigger: intentName} — the actual O(1) lookup table.
+  const TRIGGER_TO_INTENT = {};
+  Object.entries(KNOWLEDGE_BASE).forEach(([intent, data]) => {
+    data.triggers.forEach(t => TRIGGER_TO_INTENT[t] = intent);
+  });
+
+  function sanitize(raw){ return raw.toLowerCase().trim(); }
+  function getIntent(clean){ return TRIGGER_TO_INTENT.hasOwnProperty(clean) ? TRIGGER_TO_INTENT[clean] : null; }
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+  function getResponse(intent){
+    return intent === null ? pick(FALLBACKS) : pick(KNOWLEDGE_BASE[intent].replies);
+  }
+
+  // ---------------------------------------------------------------
+  // UI wiring
+  // ---------------------------------------------------------------
+  const log = document.getElementById('log');
+  const input = document.getElementById('userInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const trace = document.getElementById('trace');
+  const stages = {
+    input: document.getElementById('s-input'),
+    clean: document.getElementById('s-clean'),
+    match: document.getElementById('s-match'),
+    out: document.getElementById('s-out'),
+  };
+
+  function addMessage(text, who, isFallback){
+    const div = document.createElement('div');
+    div.className = 'msg ' + who + (isFallback ? ' fallback' : '');
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = who === 'user' ? 'You' : (isFallback ? 'Bot · no_match' : 'Bot');
+    div.appendChild(label);
+    div.appendChild(document.createTextNode(text));
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function flashStage(el, cls, ms){
+    el.classList.add(cls);
+    await new Promise(r => setTimeout(r, ms));
+  }
+
+  function resetStages(){
+    Object.values(stages).forEach(s => { s.classList.remove('active','miss'); });
+  }
+
+  async function handleSend(){
+    const raw = input.value;
+    if (!raw.trim()) return;
+    input.value = '';
+    addMessage(raw, 'user', false);
+
+    resetStages();
+    trace.classList.remove('miss');
+
+    await flashStage(stages.input, 'active', 180);
+    const clean = sanitize(raw);
+    trace.innerHTML = `<span class="key">clean_input =</span> "${clean}"`;
+
+    await flashStage(stages.clean, 'active', 180);
+    const intent = getIntent(clean);
+
+    if (intent === null){
+      await flashStage(stages.match, 'miss', 220);
+      trace.classList.add('miss');
+      trace.innerHTML = `<span class="key">lookup:</span> "${clean}" → NO_MATCH → fallback`;
+    } else {
+      await flashStage(stages.match, 'active', 220);
+      trace.innerHTML = `<span class="key">lookup:</span> "${clean}" → intent: <b>${intent}</b>`;
+    }
+
+    await flashStage(stages.out, intent === null ? 'miss' : 'active', 160);
+    const response = getResponse(intent);
+    addMessage(response, 'bot', intent === null);
+
+    setTimeout(resetStages, 700);
+  }
+
+  sendBtn.addEventListener('click', handleSend);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') handleSend(); });
+
+  // Boot message
+  addMessage("System online. Type 'hello' to start, or 'bye' to exit the loop.", 'bot', false);
+  input.focus();
+
+})();
+</script>
+</body>
+</html>
